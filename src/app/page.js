@@ -18,12 +18,14 @@ function normalizeRecord(record, fallbackId) {
   const village = normalizeText(record.village ?? record.Village ?? record.VLG ?? record.vlg);
   const amount = parseAmount(record.amount ?? record.Amount ?? record.AMOUNT);
   const numericId = Number(record.id ?? record.ID ?? record.Id);
+  const type = normalizeText(record.type ?? record.Type ?? record.TYPE).toLowerCase() || "money";
 
   return {
     id: Number.isFinite(numericId) ? numericId : fallbackId,
     name,
     village,
     amount,
+    type: type === "gold" ? "gold" : "money",
   };
 }
 
@@ -45,22 +47,44 @@ function getInitials(name) {
   return parts.map((part) => part[0]).join("").toUpperCase();
 }
 
+function formatTotalByType(type, amount) {
+  if (type === "gold") {
+    return `${Number(amount || 0).toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    })} g total`;
+  }
+
+  return `${formatCurrency(amount)} total`;
+}
+
 export default function Home() {
   const records = useMemo(
     () => giftRecords.map((record) => normalizeRecord(record, record.id)),
     [],
   );
   const [query, setQuery] = useState("");
+  const [activeType, setActiveType] = useState("money");
+
+  const typeTabs = [
+    { key: "money", label: "Money" },
+    { key: "gold", label: "Gold" },
+  ];
 
   const filteredRecords = useMemo(() => {
     const searchTerm = query.trim().toLowerCase();
 
     return [...records]
+      .filter((record) => record.type === activeType)
       .filter((record) => !searchTerm || record.name.toLowerCase().includes(searchTerm))
       .sort((left, right) =>
         left.name.localeCompare(right.name, "en", { sensitivity: "base" }),
       );
-  }, [query, records]);
+  }, [activeType, query, records]);
+
+  const totalAmount = useMemo(
+    () => filteredRecords.reduce((sum, record) => sum + record.amount, 0),
+    [filteredRecords],
+  );
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
@@ -86,10 +110,36 @@ export default function Home() {
         </section>
 
         <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">Results</h2>
-            <div className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">
-              {filteredRecords.length} record{filteredRecords.length === 1 ? "" : "s"}
+          <div className="mb-4 flex flex-wrap gap-2">
+            {typeTabs.map((tab) => {
+              const isActive = tab.key === activeType;
+
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveType(tab.key)}
+                  className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                    isActive
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">{activeType === "gold" ? "Gold Records" : "Money Records"}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-900">
+                {formatTotalByType(activeType, totalAmount)}
+              </div>
+              <div className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">
+                {filteredRecords.length} record{filteredRecords.length === 1 ? "" : "s"}
+              </div>
             </div>
           </div>
 
@@ -98,20 +148,20 @@ export default function Home() {
               filteredRecords.map((record) => (
                 <article
                   key={record.id}
-                  className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 transition hover:bg-slate-100"
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 transition hover:bg-slate-100 sm:flex-row sm:items-center"
                 >
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm font-semibold text-white">
                     {getInitials(record.name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-base font-semibold text-slate-950">
+                    <h3 className="text-base font-semibold leading-snug text-slate-950 sm:truncate">
                       {record.name}
                     </h3>
-                    <p className="truncate text-sm text-slate-600">
+                    <p className="text-sm text-slate-600 sm:truncate">
                       {record.village || "Not specified"}
                     </p>
                   </div>
-                  <div className="shrink-0 text-right">
+                  <div className="shrink-0 text-left sm:text-right">
                     <div className="text-xs uppercase tracking-[0.18em] text-slate-500">
                       Amount
                     </div>
